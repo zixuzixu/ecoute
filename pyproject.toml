@@ -1,0 +1,20 @@
+[project]
+name = "ecoute"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.11"
+dependencies = [
+    "ctranslate2>=4.7.1",
+    "customtkinter>=5.2.2",
+    "faster-whisper>=1.2.1",
+    "numpy>=2.3.5",
+    "openai>=2.30.0",
+    "pyaudio>=0.2.14 ; sys_platform == 'darwin'",
+    "pyaudiowpatch>=0.2.12.8 ; sys_platform == 'win32'",
+    "torch>=2.2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]

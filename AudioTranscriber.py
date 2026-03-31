@@ -5,7 +5,10 @@ import tempfile
 import custom_speech_recognition as sr
 import io
 from datetime import timedelta
-import pyaudiowpatch as pyaudio
+try:
+    import pyaudiowpatch as pyaudio
+except ImportError:
+    import pyaudio
 from heapq import merge
 
 PHRASE_TIMEOUT = 3.05
