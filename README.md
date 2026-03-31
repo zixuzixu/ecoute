@@ -1,108 +1,151 @@
 
-# 🎧 Ecoute
+# Ecoute
 
 Ecoute is a live transcription tool that provides real-time transcripts for both the user's microphone input (You) and the user's speakers output (Speaker) in a textbox.
 
-## Sponsored By: Recall.ai - Meeting Transcription API
-
-If you’re working with speech detection or transcription for meetings, consider checking out [Recall.ai](https://www.recall.ai/product/meeting-transcription-api/?utm_source=github&utm_medium=sponsorship&utm_campaign=sevask-ecoute), an API that works with Zoom, Google Meet, Microsoft Teams, and more. Recall.ai diarizes by pulling the speaker data and separate audio streams from the meeting platforms, which means 100% accurate speaker diarization with actual speaker names and speaker emails.
-
-## 📖 Demo
+## Demo
 
 https://github.com/user-attachments/assets/5616421f-838d-439f-8b15-0df7b8d33459
 
-Ecoute is designed to help users in their conversations by providing live transcriptions.
+## Architecture
 
-## 🚀 Getting Started
-
-Follow these steps to set up and run Ecoute on your local machine.
-
-### 📋 Prerequisites
-
-- Python >=3.8.0
-- (Optional) An OpenAI API key that can access Whisper API (set up a paid account OpenAI account)
-- Windows OS (Not tested on others)
-- FFmpeg 
-
-If FFmpeg is not installed in your system, you can follow the steps below to install it.
-
-First, you need to install Chocolatey, a package manager for Windows. Open your PowerShell as Administrator and run the following command:
 ```
-Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+main.py                         Entry point, GUI (CustomTkinter), threading
+AudioRecorder.py                Mic & speaker audio capture (platform-specific)
+AudioTranscriber.py             Real-time transcription pipeline
+TranscriberModels.py            Model abstraction (local Whisper / OpenAI API)
+custom_speech_recognition/      Forked speech_recognition library
+  __init__.py                   Microphone, Recognizer, AudioSource
+  audio.py                      AudioData (PCM/WAV/AIFF/FLAC conversion)
+  recognizers/whisper.py        OpenAI Whisper API wrapper
+  exceptions.py                 Custom exceptions
 ```
-Once Chocolatey is installed, you can install FFmpeg by running the following command in your PowerShell:
+
+**Data flow:**
+
 ```
+Microphone ─> Queue ─┐
+                      ├─> AudioTranscriber ─> Whisper Model ─> GUI (300ms refresh)
+Speaker ───> Queue ──┘
+```
+
+- Two background threads capture audio from microphone and speaker
+- Audio data is queued with timestamps as `(raw_bytes, datetime)` tuples
+- The transcription thread drains both queues, detects phrase boundaries (3s silence), writes temp WAV files, and feeds them to the model
+- Transcripts are merged chronologically and displayed in the GUI
+
+## Getting Started
+
+### Prerequisites
+
+- Python >= 3.11
+- FFmpeg
+- (Optional) An OpenAI API key for `--api` mode
+
+### Installation
+
+#### macOS
+
+```bash
+# Install system dependencies
+brew install ffmpeg portaudio
+
+# Clone and set up
+git clone https://github.com/SevaSk/ecoute
+cd ecoute
+uv sync
+
+# (Optional) For speaker audio capture, install BlackHole
+brew install blackhole-2ch
+# Then open Audio MIDI Setup, create a "Multi-Output Device"
+# that includes both your speakers and BlackHole.
+# Set the Multi-Output Device as your system output.
+```
+
+#### Windows
+
+```bash
+# Install FFmpeg via Chocolatey (run PowerShell as Admin)
 choco install ffmpeg
-```
-Please ensure that you run these commands in a PowerShell window with administrator privileges. If you face any issues during the installation, you can visit the official Chocolatey and FFmpeg websites for troubleshooting.
 
-### 🔧 Installation
-
-1. Clone the repository:
-
-   ```
-   git clone https://github.com/SevaSk/ecoute
-   ```
-
-2. Navigate to the `ecoute` folder:
-
-   ```
-   cd ecoute
-   ```
-
-3. Install the required packages:
-
-   ```
-   pip install -r requirements.txt
-   ```
-   
-4. (Optional) Create a `keys.py` file in the ecoute directory and add your OpenAI API key:
-
-   - Option 1: You can utilize a command on your command prompt. Run the following command, ensuring to replace "API KEY" with your actual OpenAI API key:
-
-      ```
-      python -c "with open('keys.py', 'w', encoding='utf-8') as f: f.write('OPENAI_API_KEY=\"API KEY\"')"
-      ```
-
-   - Option 2: You can create the keys.py file manually. Open up your text editor of choice and enter the following content:
-   
-      ```
-      OPENAI_API_KEY="API KEY"
-      ```
-      Replace "API KEY" with your actual OpenAI API key. Save this file as keys.py within the ecoute directory.
-
-### 🎬 Running Ecoute
-
-Run the main script:
-
-```
-python main.py
+# Clone and set up
+git clone https://github.com/SevaSk/ecoute
+cd ecoute
+uv sync
 ```
 
-For a more better and faster version that also works with most languages, use:
+#### (Optional) OpenAI API Key
 
+Set the `OPENAI_API_KEY` environment variable:
+
+```bash
+export OPENAI_API_KEY="your-api-key"
 ```
-python main.py --api
+
+### Running
+
+```bash
+# Local model (tiny.en, English only, no API key needed)
+uv run python main.py
+
+# OpenAI Whisper API (faster, multi-language, requires API key)
+uv run python main.py --api
 ```
 
-Upon initiation, Ecoute will begin transcribing your microphone input and speaker output in real-time. Please note that it might take a few seconds for the system to warm up before the transcription becomes real-time.
+### Running Tests
 
-The --api flag will use the whisper api for transcriptions. This significantly enhances transcription speed and accuracy, and it works in most languages (rather than just English without the flag). It's expected to become the default option in future releases. However, keep in mind that using the Whisper API will consume more OpenAI credits than using the local model. This increased cost is attributed to the advanced features and capabilities that the Whisper API provides. Despite the additional expense, the substantial improvements in speed and transcription accuracy may make it a worthwhile investment for your use case.
+```bash
+uv run pytest tests/ -v
+```
 
-### ⚠️ Limitations
+## Platform Support
 
-While Ecoute provides real-time transcription and response suggestions, there are several known limitations to its functionality that you should be aware of:
+| Feature | Windows | macOS |
+|---------|---------|-------|
+| Microphone capture | WASAPI | CoreAudio (PyAudio) |
+| Speaker capture | WASAPI loopback | BlackHole virtual audio device |
+| Local transcription | CPU / CUDA GPU | CPU |
+| API transcription | Yes | Yes |
 
-**Default Mic and Speaker:** Ecoute is currently configured to listen only to the default microphone and speaker set in your system. It will not detect sound from other devices or systems. If you wish to use a different mic or speaker, you will need to set it as your default device in your system settings.
+**macOS speaker capture** requires [BlackHole](https://existential.audio/blackhole/):
 
-**Whisper Model**: If the --api flag is not used, we utilize the 'tiny' version of the Whisper ASR model, due to its low resource consumption and fast response times. However, this model may not be as accurate as the larger models in transcribing certain types of speech, including accents or uncommon words.
+1. `brew install blackhole-2ch`
+2. Open **Audio MIDI Setup** > Create **Multi-Output Device** with your speakers + BlackHole
+3. Set the Multi-Output Device as system output
+4. Ecoute auto-detects BlackHole as the speaker input source
 
-**Language**: If you are not using the --api flag the Whisper model used in Ecoute is set to English. As a result, it may not accurately transcribe non-English languages or dialects. We are actively working to add multi-language support to future versions of the program.
+Without BlackHole, Ecoute will still run but the speaker channel falls back to the default microphone.
 
-## 📖 License
+## Transcription Models
+
+| Model | Flag | Speed | Languages | Cost |
+|-------|------|-------|-----------|------|
+| faster-whisper `tiny.en` | (default) | Fast (local) | English only | Free |
+| OpenAI Whisper API | `--api` | Faster | Multi-language | OpenAI credits |
+
+The local model runs on CPU with int8 quantization (or CUDA float32 if available). No internet connection required.
+
+## Key Parameters
+
+| Parameter | Value | Location |
+|-----------|-------|----------|
+| `RECORD_TIMEOUT` | 3s | `AudioRecorder.py` |
+| `ENERGY_THRESHOLD` | 1000 | `AudioRecorder.py` |
+| `PHRASE_TIMEOUT` | 3.05s | `AudioTranscriber.py` |
+| `MAX_PHRASES` | 10 | `AudioTranscriber.py` |
+| UI refresh interval | 300ms | `main.py` |
+
+## Limitations
+
+- **Default devices only:** Ecoute uses the system default microphone and speaker. Change your default device in system settings to use a different one.
+- **Local model accuracy:** The `tiny.en` model trades accuracy for speed. Accents and uncommon words may not be recognized well.
+- **English only (local):** The local model only supports English. Use `--api` for other languages.
+- **macOS speaker capture:** Requires manual BlackHole setup. No native loopback API exists on macOS.
+
+## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-## 🤝 Contributing
+## Contributing
 
-Contributions are welcome! Feel free to open issues or submit pull requests to improve Ecoute.
+Contributions are welcome! Feel free to open issues or submit pull requests.
